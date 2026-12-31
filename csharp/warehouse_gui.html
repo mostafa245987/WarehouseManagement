@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Amazon Warehouse Simulation — Worker Dashboard</title>
+<meta name="description" content="Warehouse order fulfillment dashboard — linked list orders, binary tree zones." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+<style>
+/* ============================================================
+   DESIGN TOKENS
+   ============================================================ */
+:root {
+  --bg-base:       #06090f;
+  --bg-surface:    #0c1120;
+  --bg-card:       rgba(255,255,255,0.04);
+  --bg-card-hover: rgba(255,255,255,0.07);
+  --border:        rgba(255,255,255,0.08);
+  --border-hover:  rgba(255,255,255,0.16);
+  --border-focus:  rgba(245,158,11,0.55);
+
+  --text-primary:   #f0f4ff;
+  --text-secondary: #8b9dc3;
+  --text-muted:     #4a5a7a;
+
+  --amber:     #f59e0b;
+  --amber-dim: rgba(245,158,11,0.13);
+  --amber-glow:rgba(245,158,11,0.30);
+  --green:     #10b981;
+  --green-dim: rgba(16,185,129,0.13);
+  --red:       #ef4444;
+  --red-dim:   rgba(239,68,68,0.13);
+  --blue:      #3b82f6;
+  --blue-dim:  rgba(59,130,246,0.13);
+  --purple:    #8b5cf6;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+
+  --shadow-card:  0 4px 32px rgba(0,0,0,0.55);
+  --shadow-modal: 0 24px 80px rgba(0,0,0,0.90);
+  --transition:   0.2s ease;
+}
+
+/* ============================================================
+   RESET
+   ============================================================ */
+*,*::before,*::after { margin:0; padding:0; box-sizing:border-box; }
+html { font-size:16px; }
+
+body {
+  font-family:'Inter',system-ui,sans-serif;
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  min-height: 100vh;
+  overflow-x: hidden;
+  line-height: 1.5;
+}
+
+/* Grid overlay */
+body::before {
+  content:'';
+  position:fixed; inset:0;
+  background-image:
+    linear-gradient(rgba(59,130,246,0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(59,130,246,0.025) 1px, transparent 1px);
+  background-size: 44px 44px;
+  pointer-events:none; z-index:0;
+}
+
+/* Warm glow corner */
+body::after {
+  content:'';
+  position:fixed; top:-180px; left:-180px;
+  width:560px; height:560px; border-radius:50%;
+  background: radial-gradient(circle, rgba(245,158,11,0.07), transparent 70%);
+  pointer-events:none; z-index:0;
+}
+
+.app {
+  position:relative; z-index:1;
+  display:flex; flex-direction:column; min-height:100vh;
+}
+
+/* ============================================================
+   HEADER
+   ============================================================ */
+.header {
+  display:flex; align-items:center; justify-content:space-between;
+  padding: 16px 28px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(6,9,15,0.88);
+  backdrop-filter: blur(24px);
+  position:sticky; top:0; z-index:100;
+}
+
+.header-brand { display:flex; align-items:center; gap:13px; }
+
+.brand-icon {
+  font-size:2rem;
+  filter: drop-shadow(0 0 14px rgba(245,158,11,0.6));
+  animation: glowPulse 3s ease-in-out infinite;
+}
+@keyframes glowPulse {
+  0%,100% { filter: drop-shadow(0 0 14px rgba(245,158,11,0.55)); }
+  50%      { filter: drop-shadow(0 0 24px rgba(245,158,11,0.9)); }
+}
+
+.brand-title {
+  font-size:1.2rem; font-weight:800; letter-spacing:-0.5px;
+  background: linear-gradient(135deg,#f0f4ff 0%,#8b9dc3 100%);
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+  background-clip:text;
+}
+
+.brand-subtitle {
+  font-size:0.7rem; color:var(--text-muted);
+  font-weight:400; margin-top:2px; letter-spacing:0.03em;
+}
+
+.header-actions { display:flex; gap:9px; align-items:center; flex-wrap:wrap; }
+
+/* ============================================================
+   BUTTONS
+   ============================================================ */
+.btn {
+  display:inline-flex; align-items:center; gap:7px;
+  padding:9px 17px; border:none; border-radius:var(--radius-sm);
+  font-family:inherit; font-size:0.84rem; font-weight:500;
+  cursor:pointer; transition:all var(--transition); white-space:nowrap;
+}
+.btn-primary {
+  background:linear-gradient(135deg,#f59e0b,#d97706);
+  color:#1a0a00; font-weight:700;
+  box-shadow:0 4px 18px rgba(245,158,11,0.35);
+}
+.btn-primary:hover {
+  transform:translateY(-2px);
+  box-shadow:0 8px 28px rgba(245,158,11,0.55);
+}
+.btn-primary:active { transform:translateY(0); }
+
+.btn-secondary {
+  background:var(--bg-card); color:var(--text-primary);
+  border:1px solid var(--border);
+}
+.btn-secondary:hover { background:var(--bg-card-hover); border-color:var(--border-hover); }
+
+.btn-ghost {
+  background:transparent; color:var(--text-secondary);
+  border:1px solid var(--border);
+}
+.btn-ghost:hover { background:var(--bg-card); color:var(--text-primary); }
+
+.btn-icon {
+  background:transparent; border:none; cursor:pointer;
+  font-size:0.95rem; padding:4px 8px; border-radius:6px;
+  color:var(--text-muted); transition:all var(--transition);
+}
+.btn-icon:hover { background:var(--bg-card); color:var(--text-secondary); }
+
+/* ============================================================
+   DASHBOARD
+   ============================================================ */
+.dashboard {
+  display:grid;
+  grid-template-columns: 300px 1fr 300px;
+  gap:18px; padding:22px 28px 30px;
+  flex:1; align-items:start;
+}
+
+/* ============================================================
+   PANELS
+   ============================================================ */
+.panel {
+  background:var(--bg-card); border:1px solid var(--border);
+  border-radius:var(--radius-lg);
+  display:flex; flex-direction:column;
+  min-height:580px; max-height:calc(100vh - 152px);
+  backdrop-filter:blur(12px);
+  box-shadow:var(--shadow-card);
+  overflow:hidden;
+  transition:border-color var(--transition);
+}
+.panel:hover { border-color:var(--border-hover); }
+
+.panel-header {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:13px 17px;
+  border-bottom:1px solid var(--border);
+  background:rgba(255,255,255,0.02);
+  flex-shrink:0;
+}
+
+.panel-title {
+  font-size:0.88rem; font-weight:600;
+  display:flex; align-items:center; gap:7px;
+}
+
+.panel-body {
+  flex:1; overflow-y:auto; padding:13px;
+  scrollbar-width:thin; scrollbar-color:var(--border) transparent;
+}
+.panel-body::-webkit-scrollbar { width:3px; }
+.panel-body::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+/* ============================================================
+   BADGES
+   ============================================================ */
+.badge {
+  padding:3px 10px; border-radius:20px;
+  font-size:0.70rem; font-weight:700; letter-spacing:0.02em;
+}
+.badge-amber { background:var(--amber-dim); color:var(--amber); border:1px solid rgba(245,158,11,0.25); }
+.badge-blue  { background:var(--blue-dim);  color:var(--blue);  border:1px solid rgba(59,130,246,0.25); }
+
+/* ============================================================
+   EMPTY STATE
+   ============================================================ */
+.empty-state {
+  display:flex; flex-direction:column; align-items:center;
+  justify-content:center; gap:8px; min-height:160px;
+  color:var(--text-muted); text-align:center; padding:20px;
+}
+.empty-icon { font-size:2.2rem; opacity:0.45; }
+.empty-state p { font-size:0.84rem; font-weight:500; }
+.empty-state small { font-size:0.74rem; opacity:0.7; }
+
+/* ============================================================
+   ORDER CARDS
+   ============================================================ */
+.order-card {
+  background:rgba(255,255,255,0.03); border:1px solid var(--border);
+  border-radius:var(--radius-md); padding:12px 14px;
+  margin-bottom:8px;
+  transition:all 0.3s ease;
+  animation:slideInLeft 0.3s ease both;
+}
+@keyframes slideInLeft {
+  from { opacity:0; transform:translateX(-12px); }
+  to   { opacity:1; transform:translateX(0); }
+}
+.order-card:hover { background:var(--bg-card-hover); border-color:var(--border-hover); }
+
+.order-card.next-order {
+  background:var(--amber-dim);
+  border-color:rgba(245,158,11,0.40);
+  box-shadow:0 0 24px rgba(245,158,11,0.10), inset 0 0 18px rgba(245,158,11,0.04);
+}
+
+.order-priority {
+  font-size:0.65rem; font-weight:800; letter-spacing:0.08em;
+  text-transform:uppercase; color:var(--text-muted); margin-bottom:5px;
+}
+.order-card.next-order .order-priority { color:var(--amber); }
+.order-num { font-size:0.65rem; font-weight:700; color:var(--text-muted); margin-bottom:5px; }
+
+.order-customer { font-size:0.93rem; font-weight:600; margin-bottom:3px; }
+.order-product  { font-size:0.77rem; color:var(--text-secondary); }
+
+/* ============================================================
+   WAREHOUSE TREE
+   ============================================================ */
+.tree-scroll { overflow:auto; }
+.tree-node { position:relative; }
+
+.zone-card {
+  display:inline-flex; align-items:center; gap:9px;
+  padding:8px 12px; border-radius:var(--radius-sm);
+  border:1px solid var(--border);
+  margin-bottom:7px; font-size:0.79rem;
+  transition:all var(--transition);
+  animation:fadeScale 0.3s ease both;
+  cursor:default; width:fit-content; max-width:100%;
+}
+@keyframes fadeScale {
+  from { opacity:0; transform:scale(0.96); }
+  to   { opacity:1; transform:scale(1); }
+}
+.zone-card:hover { border-color:var(--border-hover); }
+.zone-card.in-stock  { border-left:3px solid var(--green); background:var(--green-dim); }
+.zone-card.out-stock { border-left:3px solid var(--red);   background:var(--red-dim);   }
+
+.zone-name    { font-weight:700; color:var(--text-primary); }
+.zone-product { color:var(--text-secondary); font-size:0.73rem; }
+.zone-qty {
+  margin-left:auto; font-weight:700; font-size:0.71rem;
+  padding:2px 9px; border-radius:20px; white-space:nowrap;
+}
+.qty-ok   { background:var(--green-dim); color:var(--green); }
+.qty-zero { background:var(--red-dim);   color:var(--red);   }
+
+.tree-children {
+  margin-left:26px; padding-left:15px;
+  border-left:1px dashed rgba(255,255,255,0.09);
+}
+.tree-branch-label {
+  font-size:0.62rem; color:var(--text-muted); margin-bottom:3px;
+  font-weight:700; letter-spacing:0.05em; text-transform:uppercase;
+}
+
+/* ============================================================
+   ACTION LOG
+   ============================================================ */
+.log-container { display:flex; flex-direction:column; gap:3px; }
+
+.log-entry {
+  display:flex; gap:8px; padding:7px 9px;
+  border-radius:6px; font-size:0.75rem; line-height:1.45;
+  animation:logPop 0.25s ease both;
+}
+@keyframes logPop {
+  from { opacity:0; transform:translateY(-4px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+.log-time {
+  color:var(--text-muted); font-size:0.67rem; font-family:'Courier New',monospace;
+  white-space:nowrap; margin-top:2px; min-width:56px;
+}
+.log-text { color:var(--text-secondary); flex:1; }
+
+.log-success { background:var(--green-dim); }
+.log-success .log-text { color:var(--green); }
+.log-error   { background:var(--red-dim);   }
+.log-error   .log-text { color:var(--red);   }
+.log-warning { background:var(--amber-dim); }
+.log-warning .log-text { color:var(--amber); }
+.log-info    {}
+.log-info    .log-text { color:var(--text-secondary); }
+
+/* ============================================================
+   MODALS
+   ============================================================ */
+.modal-overlay {
+  position:fixed; inset:0;
+  background:rgba(0,0,0,0.75);
+  backdrop-filter:blur(10px);
+  display:flex; align-items:center; justify-content:center;
+  z-index:1000; opacity:0; pointer-events:none;
+  transition:opacity 0.22s ease;
+}
+.modal-overlay.active { opacity:1; pointer-events:all; }
+
+.modal {
+  background:#0f1829; border:1px solid var(--border-hover);
+  border-radius:var(--radius-lg);
+  width:430px; max-width:92vw;
+  box-shadow:var(--shadow-modal);
+  transform:scale(0.92) translateY(14px);
+  transition:transform 0.26s cubic-bezier(0.34,1.56,0.64,1);
+}
+.modal-overlay.active .modal { transform:scale(1) translateY(0); }
+
+.modal-header {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:17px 21px; border-bottom:1px solid var(--border);
+}
+.modal-header h3 { font-size:0.94rem; font-weight:700; }
+
+.modal-close {
+  background:transparent; border:none; color:var(--text-muted);
+  cursor:pointer; font-size:0.94rem; padding:4px 8px;
+  border-radius:5px; transition:all var(--transition);
+}
+.modal-close:hover { background:var(--bg-card); color:var(--text-primary); }
+
+.modal-body {
+  padding:17px 21px; display:flex; flex-direction:column; gap:14px;
+}
+
+.modal-footer {
+  display:flex; gap:9px; justify-content:flex-end;
+  padding:13px 21px; border-top:1px solid var(--border);
+}
+
+/* ============================================================
+   FORM ELEMENTS
+   ============================================================ */
+.form-group { display:flex; flex-direction:column; gap:6px; }
+
+.form-group label {
+  font-size:0.76rem; font-weight:600; color:var(--text-secondary);
+  letter-spacing:0.03em; text-transform:uppercase;
+}
+
+.form-group input,
+.form-group select {
+  background:rgba(255,255,255,0.05); border:1px solid var(--border);
+  border-radius:var(--radius-sm); padding:10px 12px;
+  color:var(--text-primary); font-family:inherit; font-size:0.875rem;
+  transition:border-color var(--transition), box-shadow var(--transition);
+  outline:none; width:100%;
+}
+.form-group input:focus,
+.form-group select:focus {
+  border-color:var(--border-focus);
+  box-shadow:0 0 0 3px rgba(245,158,11,0.10);
+}
+.form-group input::placeholder { color:var(--text-muted); }
+.form-group select option { background:#0f1829; }
+
+.divider-label {
+  font-size:0.68rem; font-weight:700; color:var(--text-muted);
+  text-transform:uppercase; letter-spacing:0.07em;
+  padding:4px 0 5px; border-top:1px solid var(--border); margin-top:2px;
+}
+
+/* ============================================================
+   RADIO GROUP
+   ============================================================ */
+.radio-group { display:flex; gap:10px; }
+
+.radio-label {
+  display:flex; align-items:center; justify-content:center;
+  gap:7px; cursor:pointer; font-size:0.84rem; font-weight:500;
+  color:var(--text-secondary); padding:9px 13px;
+  border:1px solid var(--border); border-radius:var(--radius-sm);
+  flex:1; transition:all var(--transition);
+}
+.radio-label input[type="radio"] { display:none; }
+.radio-label:has(input:checked) {
+  border-color:var(--amber); background:var(--amber-dim);
+  color:var(--amber); font-weight:600;
+}
+.radio-label:hover { border-color:var(--border-hover); color:var(--text-primary); }
+
+/* ============================================================
+   TOAST
+   ============================================================ */
+.toast {
+  position:fixed; bottom:26px; right:26px;
+  background:#131e35; border:1px solid var(--border-hover);
+  border-radius:var(--radius-md); padding:12px 17px;
+  font-size:0.83rem; font-weight:500; color:var(--text-primary);
+  box-shadow:var(--shadow-modal); z-index:2000; max-width:310px;
+  animation:toastIn 0.3s cubic-bezier(0.34,1.56,0.64,1) both;
+}
+@keyframes toastIn {
+  from { opacity:0; transform:translateY(18px) scale(0.94); }
+  to   { opacity:1; transform:translateY(0) scale(1); }
+}
+.toast.toast-success { border-left:3px solid var(--green); }
+.toast.toast-error   { border-left:3px solid var(--red);   }
+.toast.toast-info    { border-left:3px solid var(--blue);  }
+.toast.toast-warning { border-left:3px solid var(--amber); }
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+@media (max-width:1100px) {
+  .dashboard { grid-template-columns:1fr 1fr; }
+  #panel-warehouse { grid-column:1/-1; }
+}
+@media (max-width:680px) {
+  .dashboard { grid-template-columns:1fr; padding:12px; }
+  .header { padding:12px 14px; flex-direction:column; gap:11px; }
+  .header-actions { flex-wrap:wrap; justify-content:center; }
+}
+
+/* ============================================================
+   HELP TOOLTIP
+   ============================================================ */
+.help-tip {
+  display:inline-block; width:17px; height:17px; line-height:17px;
+  border-radius:50%; background:var(--blue-dim); color:var(--blue);
+  font-size:0.68rem; font-weight:700; text-align:center;
+  cursor:help; border:1px solid rgba(59,130,246,0.3); flex-shrink:0;
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── HEADER ──────────────────────────────────────────────── -->
+  <header class="header">
+    <div class="header-brand">
+      <span class="brand-icon">🏭</span>
+      <div>
+        <h1 class="brand-title">Amazon Warehouse Simulation</h1>
+        <p class="brand-subtitle">Worker Fulfillment Dashboard — Linked List &amp; Binary Tree</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="btn-add-shipment" class="btn btn-secondary" onclick="openModal('shipment-modal')">
+        📦 Add Shipment
+      </button>
+      <button id="btn-place-order" class="btn btn-secondary" onclick="openModal('order-modal')">
+        🛒 Place Order
+      </button>
+      <button id="btn-process" class="btn btn-primary" onclick="processNextOrder()">
+        ⚡ Process Next Order
+      </button>
+    </div>
+  </header>
+
+  <!-- ── DASHBOARD GRID ──────────────────────────────────────── -->
+  <main class="dashboard">
+
+    <!-- Order Queue Panel -->
+    <section class="panel" id="panel-queue">
+      <div class="panel-header">
+        <h2 class="panel-title">📋 Order Queue
+          <span class="help-tip" title="Orders are stored in a Linked List (FIFO). The top card (amber) is the head — pick it first!">?</span>
+        </h2>
+        <span class="badge badge-amber" id="order-count">0</span>
+      </div>
+      <div class="panel-body" id="order-queue">
+        <div class="empty-state">
+          <span class="empty-icon">📭</span>
+          <p>No pending orders</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Warehouse Zone Map Panel -->
+    <section class="panel" id="panel-warehouse">
+      <div class="panel-header">
+        <h2 class="panel-title">🗺️ Warehouse Zone Map
+          <span class="help-tip" title="Zones are stored in a Binary Tree. Each zone holds a product. Green = in stock, Red = out of stock.">?</span>
+        </h2>
+        <span class="badge badge-blue" id="zone-count">0 zones</span>
+      </div>
+      <div class="panel-body tree-scroll" id="warehouse-tree">
+        <div class="empty-state">
+          <span class="empty-icon">🏗️</span>
+          <p>No zones added yet</p>
+          <small>Click "Add Shipment" to create the first zone</small>
+        </div>
+      </div>
+    </section>
+
+    <!-- Action Log Panel -->
+    <section class="panel" id="panel-log">
+      <div class="panel-header">
+        <h2 class="panel-title">📊 Action Log</h2>
+        <button id="btn-clear-log" class="btn-icon" onclick="clearLog()" title="Clear log">🗑️</button>
+      </div>
+      <div class="panel-body log-container" id="action-log"></div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ── ADD SHIPMENT MODAL ───────────────────────────────────── -->
+<div class="modal-overlay" id="shipment-modal" onclick="closeModalOnOverlay(event,'shipment-modal')">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>📦 Add Shipment — Create Zone</h3>
+      <button class="modal-close" onclick="closeModal('shipment-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label for="zone-name">Zone Name</label>
+        <input type="text" id="zone-name" placeholder="e.g. Electronics" autocomplete="off" />
+      </div>
+      <div class="form-group">
+        <label for="product-name">Product Name</label>
+        <input type="text" id="product-name" placeholder="e.g. Laptop" autocomplete="off" />
+      </div>
+      <div class="form-group">
+        <label for="product-qty">Quantity</label>
+        <input type="number" id="product-qty" placeholder="e.g. 10" min="0" value="1" />
+      </div>
+      <!-- Shown only when a root zone already exists -->
+      <div id="parent-section" style="display:none;">
+        <div class="divider-label">📍 Tree Placement</div>
+        <div class="form-group">
+          <label for="parent-zone">Parent Zone</label>
+          <select id="parent-zone">
+            <option value="">-- New Main Section --</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Position</label>
+          <div class="radio-group">
+            <label class="radio-label" for="dir-left">
+              <input type="radio" name="direction" value="L" id="dir-left" />
+              ← Left
+            </label>
+            <label class="radio-label" for="dir-right">
+              <input type="radio" name="direction" value="R" id="dir-right" />
+              Right →
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('shipment-modal')">Cancel</button>
+      <button id="btn-confirm-shipment" class="btn btn-primary" onclick="addShipment()">Add Zone</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── PLACE ORDER MODAL ─────────────────────────────────────── -->
+<div class="modal-overlay" id="order-modal" onclick="closeModalOnOverlay(event,'order-modal')">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>🛒 Place Customer Order</h3>
+      <button class="modal-close" onclick="closeModal('order-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label for="customer-name">Customer Name</label>
+        <input type="text" id="customer-name" placeholder="e.g. Alice" autocomplete="off" />
+      </div>
+      <div class="form-group">
+        <label for="order-product">Product Requested</label>
+        <input type="text" id="order-product" placeholder="e.g. Laptop" autocomplete="off" />
+      </div>
+      <div class="form-group">
+        <label for="order-qty">Quantity</label>
+        <input type="number" id="order-qty" placeholder="e.g. 1" min="1" value="1" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('order-modal')">Cancel</button>
+      <button id="btn-confirm-order" class="btn btn-primary" onclick="placeOrder()">Place Order</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =============================================================
+   DATA STRUCTURES — exact port of C++ code into JavaScript
+   ============================================================= */
+
+// ─── OrderNode ── mirrors C++ struct OrderNode
+class OrderNode {
+  constructor(customerName, requestedProduct, quantity = 1) {
+    this.customerName     = customerName;
+    this.requestedProduct = requestedProduct;
+    this.quantity         = quantity;
+    this.next             = null;   // pointer to next node
+  }
+}
+
+// ─── Linked List ── mirrors C++ head/tail + addOrder/getNextOrder/removeProcessedOrder
+class OrderQueue {
+  constructor() {
+    this.head = null;
+    this.tail = null;
+  }
+
+  // C++ addOrder()
+  addOrder(customerName, requestedProduct, quantity) {
+    const node = new OrderNode(customerName, requestedProduct, quantity);
+    if (!this.head) { this.head = node; this.tail = node; }
+    else            { this.tail.next = node; this.tail = node; }
+  }
+
+  // C++ getNextOrder()
+  getNextOrder() { return this.head; }
+
+  // C++ removeProcessedOrder()
+  removeNextOrder() {
+    if (this.head) {
+      this.head = this.head.next;
+      if (!this.head) this.tail = null;
+    }
+  }
+
+  // Returns plain-object list for rendering (no .next references)
+  toArray() {
+    const list = [];
+    let cur = this.head;
+    while (cur) {
+      list.push({ customerName: cur.customerName, requestedProduct: cur.requestedProduct, quantity: cur.quantity });
+      cur = cur.next;
+    }
+    return list;
+  }
+}
+
+// ─── ZoneNode ── mirrors C++ struct ZoneNode
+class ZoneNode {
+  constructor(zoneName, productName, quantity) {
+    this.zoneName    = zoneName;
+    this.productName = productName;
+    this.quantity    = quantity;
+    this.left        = null;   // left child
+    this.right       = null;   // right child
+  }
+}
+
+// ─── Binary Tree ── mirrors C++ root + addZone/searchProduct/displayWarehouseMap
+class WarehouseTree {
+  constructor() { this.root = null; }
+
+  // C++ addZone() — non-interactive: parent name + direction supplied by GUI
+  addZone(zoneName, productName, quantity, parentZoneName, direction) {
+    // Try to find existing zone first (RESTOCKING logic)
+    const existing = this.findZone(this.root, zoneName);
+    if (existing) {
+      existing.quantity += quantity;
+      if (!existing.productName || existing.productName === 'Empty') {
+        existing.productName = productName;
+      }
+      return { success: true, message: `Restocked zone '${zoneName}'. Added ${quantity} units. Total: ${existing.quantity}` };
+    }
+
+    const node = new ZoneNode(zoneName, productName, quantity);
+
+    if (!this.root) {
+      this.root = node;
+      return { success: true, message: `Root zone '${zoneName}' created successfully.` };
+    }
+
+    // Logical Category support: If no parent is selected, try to create a new top-level section
+    if (!parentZoneName) {
+      // If already a hub, try to place in the other main branch
+      if (this.root.zoneName === 'Global Warehouse Hub') {
+        if (!this.root.left) { this.root.left = node; return { success: true, message: `Zone '${zoneName}' added as a new Section (Left).` }; }
+        if (!this.root.right) { this.root.right = node; return { success: true, message: `Zone '${zoneName}' added as a new Section (Right).` }; }
+        return { success: false, message: 'Warehouse Hub is full. Please pick a major category (like Food or Electronics) as the parent.' };
+      }
+
+      // Otherwise, promote current root to be a child of a new hub
+      const hub = new ZoneNode('Global Warehouse Hub', 'Management', 0);
+      hub.left = this.root;
+      hub.right = node;
+      this.root = hub;
+      return { success: true, message: `Zone '${zoneName}' added as a new parallel section next to '${hub.left.zoneName}'.` };
+    }
+
+    const parent = this.findZone(this.root, parentZoneName);
+    if (!parent)
+      return { success: false, message: `Parent zone '${parentZoneName}' not found in the warehouse.` };
+
+    if (direction === 'L') {
+      if (parent.left)
+        return { success: false, message: `Left slot of '${parentZoneName}' is already occupied by '${parent.left.zoneName}'.` };
+      parent.left = node;
+      return { success: true, message: `Zone '${zoneName}' added to the LEFT of '${parentZoneName}'.` };
+    }
+    if (direction === 'R') {
+      if (parent.right)
+        return { success: false, message: `Right slot of '${parentZoneName}' is already occupied by '${parent.right.zoneName}'.` };
+      parent.right = node;
+      return { success: true, message: `Zone '${zoneName}' added to the RIGHT of '${parentZoneName}'.` };
+    }
+
+    return { success: false, message: 'Please select a position: Left or Right.' };
+  }
+
+  // C++ searchProduct() — recursive pre-order search
+  searchProduct(productName) {
+    // 1. Exact match
+    const exact = this._searchRec(this.root, productName);
+    if (exact) return exact;
+
+    // 2. Fuzzy match
+    return this._findFuzzy(this.root, productName.toLowerCase());
+  }
+  _searchRec(node, productName) {
+    if (!node) return null;
+    if (node.productName.toLowerCase() === productName.toLowerCase() && node.quantity > 0) return node;
+    return this._searchRec(node.left, productName) || this._searchRec(node.right, productName);
+  }
+
+  _findFuzzy(node, target) {
+    let best = null;
+    let minDist = 3; // Threshold
+
+    const traverse = (n) => {
+      if (!n) return;
+      if (n.quantity > 0 && n.productName) {
+        const d = this._levenshtein(n.productName.toLowerCase(), target);
+        if (d < minDist) {
+          minDist = d;
+          best = n;
+        }
+      }
+      traverse(n.left);
+      traverse(n.right);
+    };
+    traverse(node);
+    return best;
+  }
+
+  _levenshtein(s, t) {
+    const d = Array.from({ length: s.length + 1 }, () => Array(t.length + 1).fill(0));
+    for (let i = 0; i <= s.length; i++) d[i][0] = i;
+    for (let j = 0; j <= t.length; j++) d[0][j] = j;
+
+    for (let i = 1; i <= s.length; i++) {
+      for (let j = 1; j <= t.length; j++) {
+        const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      }
+    }
+    return d[s.length][t.length];
+  }
+
+  // Find a zone by name (used for placing children)
+  findZone(node, zoneName) {
+    if (!node) return null;
+    if (node.zoneName === zoneName) return node;
+    return this.findZone(node.left, zoneName) || this.findZone(node.right, zoneName);
+  }
+
+  // Flat list of all zone names — for the parent dropdown
+  getAllZoneNames() {
+    const names = [];
+    const collect = n => { if (!n) return; names.push(n.zoneName); collect(n.left); collect(n.right); };
+    collect(this.root);
+    return names;
+  }
+
+  // Count nodes
+  countNodes() {
+    const count = n => !n ? 0 : 1 + count(n.left) + count(n.right);
+    return count(this.root);
+  }
+}
+
+/* =============================================================
+   APP STATE
+   ============================================================= */
+const orderQueue = new OrderQueue();
+const warehouse  = new WarehouseTree();
+
+/* =============================================================
+   ACTION LOG
+   ============================================================= */
+function addLog(message, type = 'info') {
+  const log = document.getElementById('action-log');
+  const now = new Date();
+  const time = [now.getHours(), now.getMinutes(), now.getSeconds()]
+    .map(n => String(n).padStart(2, '0')).join(':');
+
+  const entry = document.createElement('div');
+  entry.className = `log-entry log-${type}`;
+  entry.innerHTML = `<span class="log-time">${time}</span><span class="log-text">${esc(message)}</span>`;
+  log.prepend(entry);
+
+  // Cap at 60 entries
+  const all = log.querySelectorAll('.log-entry');
+  if (all.length > 60) all[all.length - 1].remove();
+}
+
+function clearLog() {
+  document.getElementById('action-log').innerHTML = '';
+  addLog('Log cleared.', 'info');
+}
+
+/* =============================================================
+   TOAST
+   ============================================================= */
+function showToast(message, type = 'info') {
+  document.querySelector('.toast')?.remove();
+  const t = document.createElement('div');
+  t.className = `toast toast-${type}`;
+  t.textContent = message;
+  document.body.appendChild(t);
+  setTimeout(() => {
+    t.style.transition = 'all 0.3s ease';
+    t.style.opacity = '0';
+    t.style.transform = 'translateY(12px)';
+    setTimeout(() => t.remove(), 300);
+  }, 3600);
+}
+
+/* =============================================================
+   MODAL
+   ============================================================= */
+function openModal(id) {
+  if (id === 'shipment-modal') refreshZoneDropdown();
+  document.getElementById(id).classList.add('active');
+}
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+function closeModalOnOverlay(e, id) { if (e.target === e.currentTarget) closeModal(id); }
+
+/* =============================================================
+   RENDER — Order Queue
+   ============================================================= */
+function renderOrders() {
+  const orders  = orderQueue.toArray();
+  const container = document.getElementById('order-queue');
+  document.getElementById('order-count').textContent = orders.length;
+
+  if (!orders.length) {
+    container.innerHTML = `<div class="empty-state">
+      <span class="empty-icon">📭</span><p>No pending orders</p></div>`;
+    return;
+  }
+
+  container.innerHTML = orders.map((o, i) => `
+    <div class="order-card ${i === 0 ? 'next-order' : ''}">
+      <div class="order-priority">${i === 0 ? '⚡ PICK NEXT — Head of Queue' : `#${i + 1} in queue`}</div>
+      <div class="order-customer">👤 ${esc(o.customerName)}</div>
+      <div class="order-product">📦 ${esc(o.requestedProduct)}</div>
+      <div class="order-qty">Qty: ${o.quantity}</div>
+    </div>`).join('');
+}
+
+/* =============================================================
+   RENDER — Warehouse Tree
+   ============================================================= */
+function renderWarehouse() {
+  const container = document.getElementById('warehouse-tree');
+  const count     = warehouse.countNodes();
+  document.getElementById('zone-count').textContent = `${count} zone${count !== 1 ? 's' : ''}`;
+
+  if (!warehouse.root) {
+    container.innerHTML = `<div class="empty-state">
+      <span class="empty-icon">🏗️</span>
+      <p>No zones added yet</p>
+      <small>Click "Add Shipment" to build the warehouse</small></div>`;
+    return;
+  }
+
+  container.innerHTML = '';
+  container.appendChild(buildTreeDOM(warehouse.root));
+}
+
+function buildTreeDOM(node) {
+  if (!node) return document.createDocumentFragment();
+  const wrap = document.createElement('div');
+  wrap.className = 'tree-node';
+
+  const inStock = node.quantity > 0;
+  const card = document.createElement('div');
+  card.className = `zone-card ${inStock ? 'in-stock' : 'out-stock'}`;
+  card.innerHTML = `
+    <span class="zone-name">📍 ${esc(node.zoneName)}</span>
+    <span class="zone-product">${esc(node.productName)}</span>
+    <span class="zone-qty ${inStock ? 'qty-ok' : 'qty-zero'}">Qty: ${node.quantity}</span>`;
+  wrap.appendChild(card);
+
+  if (node.left || node.right) {
+    const children = document.createElement('div');
+    children.className = 'tree-children';
+
+    if (node.left) {
+      const lbl = document.createElement('div');
+      lbl.className = 'tree-branch-label';
+      lbl.textContent = '← Left child';
+      children.appendChild(lbl);
+      children.appendChild(buildTreeDOM(node.left));
+    }
+    if (node.right) {
+      const lbl = document.createElement('div');
+      lbl.className = 'tree-branch-label';
+      if (node.left) lbl.style.marginTop = '5px';
+      lbl.textContent = 'Right child →';
+      children.appendChild(lbl);
+      children.appendChild(buildTreeDOM(node.right));
+    }
+    wrap.appendChild(children);
+  }
+  return wrap;
+}
+
+function renderAll() { renderOrders(); renderWarehouse(); }
+
+/* =============================================================
+   ACTIONS — Orders
+   ============================================================= */
+function placeOrder() {
+  const customerName     = document.getElementById('customer-name').value.trim();
+  const requestedProduct = document.getElementById('order-product').value.trim();
+  const quantity         = parseInt(document.getElementById('order-qty').value) || 1;
+
+  if (!customerName || !requestedProduct) {
+    showToast('Please fill in both fields.', 'warning'); return;
+  }
+
+  orderQueue.addOrder(customerName, requestedProduct, quantity);
+
+  closeModal('order-modal');
+  document.getElementById('customer-name').value  = '';
+  document.getElementById('order-product').value  = '';
+  document.getElementById('order-qty').value      = '1';
+
+  const msg = `Order placed — ${customerName} requested ${quantity} x '${requestedProduct}'`;
+  addLog(msg, 'info');
+  showToast(`Order queued for ${customerName}!`, 'info');
+  renderOrders();
+}
+
+function processNextOrder() {
+  const order = orderQueue.getNextOrder();
+  if (!order) {
+    addLog('No pending orders to process.', 'warning');
+    showToast('No pending orders in queue.', 'warning');
+    return;
+  }
+
+  // Search the binary tree for the product
+  const zone = warehouse.searchProduct(order.requestedProduct);
+  let msg, type;
+
+  if (zone) {
+    if (zone.quantity >= order.quantity) {
+      zone.quantity -= order.quantity;
+      msg  = `✅ ${order.customerName}'s order for '${order.requestedProduct}' fulfilled from zone '${zone.zoneName}'. Remaining qty: ${zone.quantity}`;
+      type = 'success';
+      orderQueue.removeNextOrder();
+    } else {
+      msg = `⚠️ Insufficient stock for '${order.requestedProduct}'. Available: ${zone.quantity}, Requested: ${order.quantity}.`;
+      type = 'warning';
+      // Order stays in queue (FIFO)
+    }
+  } else {
+    msg  = `❌ '${order.requestedProduct}' is out of stock or not found in the warehouse!`;
+    type = 'error';
+    orderQueue.removeNextOrder(); // Remove if product doesn't exist at all
+  }
+
+  addLog(msg, type);
+  showToast(msg, type);
+  renderAll();
+}
+
+/* =============================================================
+   ACTIONS — Warehouse
+   ============================================================= */
+function refreshZoneDropdown() {
+  if (warehouse.root) {
+    document.getElementById('parent-section').style.display = 'block';
+    const sel = document.getElementById('parent-zone');
+    const names = warehouse.getAllZoneNames();
+    sel.innerHTML = '<option value="">-- New Main Section --</option>' +
+                    names.map(n => `<option value="${n}">${n}</option>`).join('');
+  } else {
+    document.getElementById('parent-section').style.display = 'none';
+  }
+}
+
+function addShipment() {
+  const zoneName    = document.getElementById('zone-name').value.trim();
+  const productName = document.getElementById('product-name').value.trim();
+  const qty         = parseInt(document.getElementById('product-qty').value) || 0;
+  const parentZone  = document.getElementById('parent-zone').value;
+  const dirEl       = document.querySelector('input[name="direction"]:checked');
+  const direction   = dirEl?.value ?? null;
+
+  if (!zoneName || !productName) {
+    showToast('Zone name and product name are required.', 'warning'); return;
+  }
+
+  // Require parent + direction if tree already has zones
+  if (warehouse.root && (!parentZone || !direction)) {
+    showToast('Please select a parent zone and a position (Left / Right).', 'warning'); return;
+  }
+
+  const { success, message } = warehouse.addZone(zoneName, productName, qty, parentZone || null, direction);
+
+  if (success) {
+    closeModal('shipment-modal');
+    document.getElementById('zone-name').value    = '';
+    document.getElementById('product-name').value  = '';
+    document.getElementById('product-qty').value   = '1';
+    if (dirEl) dirEl.checked = false;
+    addLog(message, 'success');
+    showToast(message, 'success');
+    renderWarehouse();
+  } else {
+    addLog(message, 'error');
+    showToast(message, 'error');
+  }
+}
+
+/* =============================================================
+   UTILS
+   ============================================================= */
+function esc(text) {
+  const d = document.createElement('div');
+  d.textContent = text; return d.innerHTML;
+}
+
+// Enter key support in modals
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    closeModal('shipment-modal');
+    closeModal('order-modal');
+  }
+  if (e.key === 'Enter') {
+    if (document.getElementById('shipment-modal').classList.contains('active')) addShipment();
+    if (document.getElementById('order-modal').classList.contains('active'))   placeOrder();
+  }
+});
+
+/* =============================================================
+   INIT
+   ============================================================= */
+addLog('Warehouse system initialized. Ready for operations.', 'info');
+renderAll();
+</script>
+</body>
+</html>

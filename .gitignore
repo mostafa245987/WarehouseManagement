@@ -1,0 +1,13 @@
+build/
+bin/
+obj/
+.vs/
+.vscode/
+.qtcreator/
+CMakeFiles/
+CMakeCache.txt
+*.user
+*.exe
+*.dll
+*.pdb
+*.log
